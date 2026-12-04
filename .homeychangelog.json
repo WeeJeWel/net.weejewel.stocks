@@ -22,5 +22,8 @@
   },
   "1.2.3": {
     "en": "Updated the Yahoo Finance dependency."
+  },
+  "1.2.4": {
+    "en": "Keep the stock chart and percentage badge colors in sync."
   }
 }
