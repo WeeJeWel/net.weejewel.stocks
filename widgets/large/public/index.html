@@ -99,19 +99,6 @@
       text-overflow: ellipsis;
       overflow: hidden;
 
-      transition: background-color 0.3s;
-    }
-
-    .stock-price-change[data-change="positive"] {
-      background-color: #34C759;
-    }
-
-    .stock-price-change[data-change="negative"] {
-      background-color: #FF3B30;
-    }
-
-    .stock-price-change[data-change="neutral"] {
-      background-color: #9e9e9e;
     }
 
     .stock-chart {
@@ -255,11 +242,10 @@
       $stock.querySelector('.stock-info-symbol').textContent = data.symbol;
       $stock.querySelector('.stock-info-name').textContent = data.name;
       $stock.querySelector('.stock-price-value').textContent = getCurrencySymbol(data.currency) + Number(data.price).toFixed(2);
-      $stock.querySelector('.stock-price-change').textContent = (data.change > 0
-        ? '+'
-        : ''
-      ) + Number(data.change).toFixed(2) + '%';
-      $stock.querySelector('.stock-price-change').dataset.change = data.change >= 0 ? 'positive' : 'negative';
+      const $change = $stock.querySelector('.stock-price-change');
+      const changeColor = data.change >= 0 ? '52,199,89' : '255,59,48';
+      $change.textContent = (data.change > 0 ? '+' : '') + Number(data.change).toFixed(2) + '%';
+      $change.style.backgroundColor = `rgb(${changeColor})`;
 
       // Get or Create Chart
       const ctx = $stock.querySelector('.stock-chart > canvas').getContext('2d');
@@ -275,18 +261,6 @@
               tension: 0.2,
               pointRadius: 0,
               fill: true,
-              borderColor: (context) => {
-                return data.change >= 0
-                  ? 'rgb(52,199,89)'
-                  : 'rgb(255,59,48)';
-              },
-              backgroundColor: (context) => {
-                const ctx = context.chart.ctx;
-                const gradient = ctx.createLinearGradient(0, 0, 0, 30);
-                gradient.addColorStop(0, data.change >= 0 ? 'rgba(52,199,89,0.5)' : 'rgba(255,59,48,0.5)');
-                gradient.addColorStop(1, data.change >= 0 ? 'rgba(52,199,89,0.0)' : 'rgba(255,59,48,0.0)');
-                return gradient;
-              },
             }]
           },
           options: {
@@ -307,8 +281,14 @@
 
       // Set Chart Data
       chart.data.labels = data.quotes.map(quote => new Date(quote.t * 1000).toLocaleTimeString());
-      chart.data.datasets[0].data = data.quotes.map(quote => quote.v);
-      chart.update();
+      const dataset = chart.data.datasets[0];
+      dataset.data = data.quotes.map(quote => quote.v);
+      dataset.borderColor = `rgb(${changeColor})`;
+      const gradient = ctx.createLinearGradient(0, 0, 0, 30);
+      gradient.addColorStop(0, `rgba(${changeColor},0.5)`);
+      gradient.addColorStop(1, `rgba(${changeColor},0)`);
+      dataset.backgroundColor = gradient;
+      chart.update('none');
 
       // Schedule next update
       setTimeout(() => {
