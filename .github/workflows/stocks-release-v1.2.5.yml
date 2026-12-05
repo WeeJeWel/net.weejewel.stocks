@@ -16,6 +16,11 @@ jobs:
       - uses: actions/checkout@v4
         with:
           ref: main
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - run: npm ci --no-audit --no-fund
       - name: Confirm the validated source
         run: |
           test "$(git rev-parse HEAD)" = "66d00c9deec6b5dba4a9b284136331dc789a4f4f"
