@@ -25,5 +25,8 @@
   },
   "1.2.4": {
     "en": "Keep the stock chart and percentage badge colors in sync."
+  },
+  "1.2.5": {
+    "en": "Keep stock charts visible when the market is closed and recover after temporary data errors."
   }
 }
