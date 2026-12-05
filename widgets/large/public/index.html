@@ -232,8 +232,14 @@
     }
 
     async function updateSymbol($stock, symbol) {
-      const data = await getStockData(symbol);
+      try {
+        renderSymbol($stock, symbol, await getStockData(symbol));
+      } finally {
+        setTimeout(() => updateSymbol($stock, symbol).catch(console.error), 5000);
+      }
+    }
 
+    function renderSymbol($stock, symbol, data) {
       $stock.onclick = () => {
         Homey.popup(`https://finance.yahoo.com/quote/${symbol}/`);
       }
@@ -280,20 +286,16 @@
       }
 
       // Set Chart Data
-      chart.data.labels = data.quotes.map(quote => new Date(quote.t * 1000).toLocaleTimeString());
+      chart.data.labels = data.quotes.map(quote => new Date(quote.t).toLocaleTimeString());
       const dataset = chart.data.datasets[0];
       dataset.data = data.quotes.map(quote => quote.v);
+      dataset.pointRadius = dataset.data.length === 1 ? 2 : 0;
       dataset.borderColor = `rgb(${changeColor})`;
       const gradient = ctx.createLinearGradient(0, 0, 0, 30);
       gradient.addColorStop(0, `rgba(${changeColor},0.5)`);
       gradient.addColorStop(1, `rgba(${changeColor},0)`);
       dataset.backgroundColor = gradient;
       chart.update('none');
-
-      // Schedule next update
-      setTimeout(() => {
-        updateSymbol($stock, symbol);
-      }, 1000 * 5); // 5s
     }
 
     async function getStockData(symbol) {
