@@ -1,0 +1,63 @@
+name: Install the Stocks development build
+on:
+  push:
+    branches: [ops/stocks-device-install-2418c0c]
+    paths: [.github/workflows/stocks-device-install.yml]
+permissions:
+  contents: read
+jobs:
+  install:
+    if: github.run_attempt == 1
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: 2418c0c301d44ce5ce47e87dd3d43a14ab660f81
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Prepare and test
+        run: |
+          npm ci --ignore-scripts --no-audit --no-fund
+          node --test
+          npm install --prefix "$RUNNER_TEMP/cli" --ignore-scripts --no-audit --no-fund homey@4.6.4
+      - name: Install on the selected Homey and verify
+        env:
+          HOMEY_PAT: ${{ secrets.HOMEY_PAT }}
+          TARGET_DIGEST: c18155013a935136e0a1625d95def1cae042a407117335701860effd38c8654d
+          HOMEY_HOME: ${{ runner.temp }}/homey-settings
+          NO_UPDATE_NOTIFIER: '1'
+          NPM_CONFIG_IGNORE_SCRIPTS: 'true'
+        run: |
+          set -euo pipefail
+          umask 077
+          CLI="$RUNNER_TEMP/cli/node_modules/homey/bin/homey.js"
+          scratch=$(mktemp -d)
+          trap 'rm -rf "$scratch" "$HOMEY_HOME"' EXIT
+          test -n "$HOMEY_PAT" || { echo "Homey credential unavailable."; exit 1; }
+          node "$CLI" list --json >"$scratch/list" 2>"$scratch/list-error" || { echo "Homey account did not return its device list."; exit 1; }
+          selected=$(node -e 'const fs=require("node:fs"), c=require("node:crypto"); const matches=JSON.parse(fs.readFileSync(process.argv[1])).filter(x=>x.platform==="local" && typeof x.id==="string" && c.createHash("sha256").update(x.id).digest("hex")===process.env.TARGET_DIGEST); if(matches.length!==1) process.exit(1); process.stdout.write(matches[0].id);' "$scratch/list") || { echo "The intended Homey was not uniquely identified. No install attempted."; exit 1; }
+          node "$CLI" select --id "$selected" >"$scratch/select" 2>&1 || { echo "Could not select the intended Homey. No install attempted."; exit 1; }
+          selected_again=$(node "$CLI" select current --jq '.id' 2>"$scratch/current-error" | tr -d '"')
+          test "$selected_again" = "$selected" || { echo "Selection did not match. No install attempted."; exit 1; }
+          echo "Verified the intended Homey. Installing without clearing any settings."
+          node "$CLI" app install --discovery-strategies cloud,remoteForwarded --no-clean >"$scratch/install" 2>&1 || true
+          if ! grep -Fq 'successfully installed' "$scratch/install"; then
+            if grep -qiE 'permission|forbidden|unauthorized|scope' "$scratch/install"; then
+              echo "Homey did not authorize the development install."
+            elif grep -qiE 'offline|timeout|connect|discover' "$scratch/install"; then
+              echo "Homey development installation was not reachable through the remote connection."
+            else
+              echo "Homey did not confirm the development installation."
+            fi
+            exit 1
+          fi
+          echo "Homey confirmed that the Stocks development build was installed."
+          if node "$CLI" api apps get-app --id net.weejewel.stocks --homey-id "$selected" --discovery-strategies cloud,remoteForwarded --json >"$scratch/app" 2>"$scratch/app-error" &&
+              jq -e '(.value // .) | .version == "1.2.4" and (.enabled != false)' "$scratch/app" >/dev/null; then
+            echo "Stocks 1.2.4 is present and not disabled after installation."
+          else
+            echo "The install succeeded, but a separate app-status readback was unavailable."
+          fi
